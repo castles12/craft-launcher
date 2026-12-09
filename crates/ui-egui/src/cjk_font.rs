@@ -46,6 +46,7 @@ fn script_name(script: Script) -> &'static str {
         Script::Chinese => "Chinese",
         Script::TraditionalChinese => "Traditional Chinese",
         Script::Japanese => "Japanese",
+        Script::Korean => "Korean",
         Script::Georgian => "Georgian",
     }
 }
@@ -56,6 +57,7 @@ fn script_families(script: Script) -> &'static str {
         Script::Chinese => "PingFang SC, Hiragino Sans GB, Heiti SC, Microsoft YaHei, SimSun, Noto Sans CJK SC, WenQuanYi and MiSans",
         Script::TraditionalChinese => "Noto Sans CJK TC, Noto Sans TC, PingFang TC, Heiti TC, Microsoft JhengHei and MingLiU",
         Script::Japanese => "Hiragino Sans, Yu Gothic, Meiryo, MS Gothic, Noto Sans CJK JP, Noto Sans JP, IPAGothic and TakaoGothic",
+        Script::Korean => "Apple SD Gothic Neo, Malgun Gothic, Gulim, Noto Sans CJK KR, Noto Sans KR and NanumGothic",
         Script::Georgian => "SF Georgian, Arial Unicode MS, Sylfaen, Noto Sans Georgian and DejaVu Sans",
     }
 }
@@ -153,6 +155,7 @@ fn candidates(script: Script) -> Vec<Candidate> {
         Script::Chinese => chinese_candidates(),
         Script::TraditionalChinese => traditional_chinese_candidates(),
         Script::Japanese => japanese_candidates(),
+        Script::Korean => korean_candidates(),
         Script::Georgian => georgian_candidates(),
     };
     let mut out = Vec::with_capacity(found.len() * 2);
@@ -420,6 +423,53 @@ fn japanese_candidates() -> Vec<Candidate> {
                 add(Path::new(dir).join(file), family);
             }
         }
+    }
+    out
+}
+
+/// Where each system keeps a Korean font, best first.
+fn korean_candidates() -> Vec<Candidate> {
+    let mut out = Vec::new();
+    let mut add = |path: PathBuf, family: &'static str| out.push(Candidate { path, family });
+    #[cfg(target_os = "macos")]
+    {
+        add("/System/Library/Fonts/AppleSDGothicNeo.ttc".into(), "Apple SD Gothic Neo");
+        for path in mac_font_assets("AppleSDGothicNeo.ttc") {
+            add(path, "Apple SD Gothic Neo");
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let root = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+        add(root.join("Fonts").join("malgun.ttf"), "Malgun Gothic");
+        add(root.join("Fonts").join("gulim.ttc"), "Gulim");
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        const NOTO_DIRS: [&str; 8] = [
+            "/usr/share/fonts/opentype/noto",
+            "/usr/share/fonts/noto-cjk",
+            "/usr/share/fonts/google-noto-cjk",
+            "/usr/share/fonts/google-noto-sans-cjk-fonts",
+            "/usr/share/fonts/google-noto-sans-cjk-vf-fonts",
+            "/usr/share/fonts/noto",
+            "/usr/local/share/fonts/noto",
+            "/usr/local/share/fonts/noto-cjk",
+        ];
+        for file in ["NotoSansCJK-Regular.ttc", "NotoSansCJKkr-Regular.otf", "NotoSansCJK-VF.ttc"] {
+            for dir in NOTO_DIRS {
+                add(Path::new(dir).join(file), "Noto Sans CJK KR");
+            }
+        }
+        for dir in ["/usr/share/fonts/truetype/nanum", "/usr/share/fonts/nanum", "/usr/share/fonts/naver-nanum"] {
+            add(Path::new(dir).join("NanumGothic.ttf"), "NanumGothic");
+        }
+    }
+    // A font the user installed by hand.
+    for dir in user_font_dirs() {
+        add(dir.join("malgun.ttf"), "Malgun Gothic");
+        add(dir.join("NanumGothic.ttf"), "NanumGothic");
+        add(dir.join("NotoSansKR-Regular.otf"), "Noto Sans KR");
     }
     out
 }
